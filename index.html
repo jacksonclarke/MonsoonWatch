@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>San Tan Valley — Monsoon Watch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800&family=Archivo:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --dusk: #191430;
+    --mauve: #3b2a4e;
+    --horizon: #6b4260;
+    --amber: #d98b3f;
+    --amber-hot: #f0a94e;
+    --bone: #ece1cd;
+    --bone-dim: #b8ab93;
+    --sage: #8a9b6e;
+    --danger: #e06552;
+    --panel: rgba(16, 12, 34, 0.55);
+    --line: rgba(236, 225, 205, 0.14);
+    --flash: #fdf6df;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Archivo", system-ui, sans-serif;
+    background: var(--dusk);
+    color: var(--bone);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  /* ---- dynamic sky: phase set on <body> by JS ---- */
+  .sky { position: fixed; inset: 0; z-index: -3; transition: opacity 4s ease; opacity: 0; }
+  body[data-phase="night"] .sky.night,
+  body[data-phase="dawn"]  .sky.dawn,
+  body[data-phase="day"]   .sky.day,
+  body[data-phase="dusk"]  .sky.dusk { opacity: 1; }
+  .sky.night { background: linear-gradient(180deg, #07051a 0%, #150f33 60%, #2a1c40 100%); }
+  .sky.dawn  { background: linear-gradient(180deg, #1c1638 0%, #4a2d55 55%, #b4634f 85%, #e09a5a 100%); }
+  .sky.day   { background: linear-gradient(180deg, #1c2c54 0%, #3c5a8a 55%, #8a7a6e 90%, #b08a5f 100%); }
+  .sky.dusk  { background: linear-gradient(180deg, #191430 0%, #3b2a4e 55%, #6b4260 82%, #8a4f52 100%); }
+
+  .stars { position: fixed; inset: 0; z-index: -2; opacity: 0; transition: opacity 4s ease; pointer-events: none; }
+  body[data-phase="night"] .stars { opacity: 1; }
+  body[data-phase="dusk"] .stars, body[data-phase="dawn"] .stars { opacity: 0.35; }
+
+  .dust {
+    position: fixed; inset: -20%; z-index: -1; opacity: 0.35; pointer-events: none;
+    background:
+      radial-gradient(40% 30% at 20% 70%, rgba(217,139,63,0.20), transparent 70%),
+      radial-gradient(35% 25% at 75% 60%, rgba(217,139,63,0.12), transparent 70%),
+      radial-gradient(50% 35% at 50% 85%, rgba(150,90,60,0.18), transparent 70%);
+    animation: drift 60s linear infinite alternate;
+  }
+  @keyframes drift { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
+
+  .flash-layer { position: fixed; inset: 0; z-index: 50; pointer-events: none; background: var(--flash); opacity: 0; }
+  .flash-layer.flash { animation: bolt 650ms ease-out; }
+  @keyframes bolt {
+    0% { opacity: 0; } 8% { opacity: 0.55; } 14% { opacity: 0.05; }
+    22% { opacity: 0.35; } 100% { opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dust { animation: none; }
+    .flash-layer.flash { animation: none; }
+    .sky, .stars { transition: none; }
+  }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px 60px; }
+
+  /* ---------- header: brand + live clock ---------- */
+  header {
+    display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px;
+    padding: 22px 0 12px; border-bottom: 1px solid var(--line);
+  }
+  .brand {
+    font-family: "Big Shoulders Display", "Archivo Narrow", sans-serif;
+    font-weight: 800; font-size: clamp(1.2rem, 2.2vw, 1.6rem);
+    letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .brand .accent { color: var(--amber); }
+  .brand .sub { display: block; font-family: "JetBrains Mono", monospace; font-weight: 400;
+    font-size: 0.65rem; letter-spacing: 0.14em; color: var(--bone-dim); margin-top: 4px; text-transform: none; }
+  .clock { text-align: right; }
+  .clock .time {
+    font-family: "Big Shoulders Display", sans-serif; font-weight: 800;
+    font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1; letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .clock .time .sec { font-size: 0.45em; color: var(--amber); font-weight: 700; }
+  .clock .date { font-family: "JetBrains Mono", monospace; font-size: 0.72rem; color: var(--bone-dim); margin-top: 4px; }
+
+  /* ---------- hero ---------- */
+  .hero { position: relative; padding: 30px 0 0; }
+  .hero-grid { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 20px; }
+  .now-temp {
+    font-family: "Big Shoulders Display", sans-serif;
+    font-weight: 800; font-size: clamp(4.5rem, 13vw, 9.5rem);
+    line-height: 0.9; letter-spacing: -0.01em;
+  }
+  .now-temp sup { font-size: 0.28em; font-weight: 500; color: var(--amber); vertical-align: super; }
+  .now-cond { font-size: 1.1rem; margin-top: 10px; }
+  .now-meta { font-family: "JetBrains Mono", monospace; font-size: 0.76rem; color: var(--bone-dim); margin-top: 6px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .chip {
+    font-family: "JetBrains Mono", monospace; font-size: 0.68rem; letter-spacing: 0.06em;
+    border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; color: var(--bone-dim);
+  }
+  .chip.warn { border-color: var(--amber); color: var(--amber-hot); }
+  .chip.danger { border-color: var(--danger); color: var(--danger); }
+
+  /* sun arc widget */
+  .sun-card { min-width: 260px; text-align: center; }
+  .sun-times { display: flex; justify-content: space-between; font-family: "JetBrains Mono", monospace; font-size: 0.7rem; color: var(--bone-dim); margin-top: -6px; }
+
+  .horizon-svg { display: block; width: 100%; height: auto; margin-top: -6px; }
+
+  /* ---------- panels ---------- */
+  .meter-panel {
+    border: 1px solid var(--line); border-radius: 14px;
+    background: var(--panel); backdrop-filter: blur(6px);
+    padding: 24px; margin-top: 30px;
+    display: grid; grid-template-columns: 220px 1fr; gap: 26px; align-items: center;
+  }
+  .gauge-wrap { text-align: center; }
+  .gauge-label {
+    font-family: "Big Shoulders Display", sans-serif; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.12em; font-size: 1.05rem; margin-top: 8px;
+  }
+  .gauge-score { font-family: "JetBrains Mono", monospace; font-size: 0.72rem; color: var(--bone-dim); }
+  .season-tag { font-family: "JetBrains Mono", monospace; font-size: 0.66rem; color: var(--amber); margin-top: 6px; }
+  .factors { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 14px; }
+  .factor { border-left: 2px solid var(--line); padding: 4px 0 4px 12px; }
+  .factor.hot { border-left-color: var(--amber); }
+  .factor .k { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--bone-dim); }
+  .factor .v { font-family: "JetBrains Mono", monospace; font-size: 1.12rem; font-weight: 600; margin-top: 2px; }
+  .factor .note { font-size: 0.7rem; color: var(--bone-dim); margin-top: 2px; }
+  .verdict { grid-column: 1 / -1; font-size: 0.92rem; line-height: 1.55; border-top: 1px solid var(--line); padding-top: 14px; }
+  .verdict strong { color: var(--amber-hot); }
+
+  .two-col { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; margin-top: 30px; }
+  .card {
+    border: 1px solid var(--line); border-radius: 14px; background: var(--panel);
+    backdrop-filter: blur(6px); padding: 20px 22px;
+  }
+  .card h3 {
+    font-family: "Big Shoulders Display", sans-serif; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.1em; font-size: 0.95rem; color: var(--bone-dim); margin-bottom: 14px;
+  }
+  .card h3 .tick { color: var(--amber); }
+
+  .legend { display: flex; gap: 16px; font-family: "JetBrains Mono", monospace; font-size: 0.66rem; color: var(--bone-dim); margin-top: 8px; }
+  .legend .sw { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+
+  .aqi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; text-align: center; }
+  .aqi-big { font-family: "Big Shoulders Display", sans-serif; font-weight: 800; font-size: 2.4rem; line-height: 1; }
+  .aqi-k { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--bone-dim); margin-top: 4px; }
+  .aqi-cat { font-family: "JetBrains Mono", monospace; font-size: 0.7rem; margin-top: 6px; }
+
+  h2 {
+    font-family: "Big Shoulders Display", sans-serif; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.1em; font-size: 1.05rem;
+    color: var(--bone-dim); margin: 38px 0 14px;
+  }
+  h2 .tick { color: var(--amber); }
+
+  .hourly { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px;
+    scrollbar-width: thin; scrollbar-color: var(--amber) transparent; }
+  .hour { min-width: 84px; text-align: center; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--panel); padding: 12px 8px; flex-shrink: 0; }
+  .hour .t { font-family: "JetBrains Mono", monospace; font-size: 0.66rem; color: var(--bone-dim); }
+  .hour .temp { font-family: "Big Shoulders Display", sans-serif; font-weight: 700; font-size: 1.45rem; margin: 4px 0 2px; }
+  .hour .dp { font-family: "JetBrains Mono", monospace; font-size: 0.66rem; }
+  .hour .dp.wet { color: var(--amber-hot); }
+  .hour .ic { font-size: 1.05rem; margin-top: 4px; }
+  .hour.stormy { border-color: var(--amber); box-shadow: 0 0 14px rgba(217,139,63,0.25); }
+
+  .days { display: grid; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); gap: 12px; }
+  .day { border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+    padding: 15px 13px; text-align: center; }
+  .day .nm { font-family: "Big Shoulders Display", sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+  .day .ic { font-size: 1.5rem; margin: 8px 0; }
+  .day .hi { font-family: "JetBrains Mono", monospace; font-weight: 600; }
+  .day .lo { font-family: "JetBrains Mono", monospace; font-size: 0.76rem; color: var(--bone-dim); }
+  .day .pp { font-size: 0.7rem; color: var(--amber-hot); margin-top: 6px; font-family: "JetBrains Mono", monospace; }
+
+  .status { font-family: "JetBrains Mono", monospace; font-size: 0.85rem; color: var(--bone-dim);
+    text-align: center; padding: 70px 0; }
+  .status button { margin-top: 14px; font-family: inherit; font-size: 0.8rem; cursor: pointer;
+    background: none; border: 1px solid var(--amber); color: var(--amber); padding: 8px 18px; border-radius: 8px; }
+  .status button:hover, .status button:focus-visible { background: rgba(217,139,63,0.15); outline: none; }
+
+  footer { margin-top: 50px; border-top: 1px solid var(--line); padding-top: 14px;
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    font-family: "JetBrains Mono", monospace; font-size: 0.66rem; color: var(--bone-dim); }
+  #refresh-stamp .dot { color: var(--sage); }
+
+  @media (max-width: 860px) {
+    .two-col { grid-template-columns: 1fr; }
+    .meter-panel { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body data-phase="dusk">
+<div class="sky night"></div><div class="sky dawn"></div><div class="sky day"></div><div class="sky dusk"></div>
+<canvas class="stars" id="stars"></canvas>
+<div class="dust"></div>
+<div class="flash-layer" id="flash"></div>
+
+<div class="wrap">
+  <header>
+    <div class="brand">San Tan Valley <span class="accent">/ Monsoon Watch</span>
+      <span class="sub" id="season-line">--</span>
+    </div>
+    <div class="clock">
+      <div class="time" id="clock">--:--<span class="sec">--</span></div>
+      <div class="date" id="clock-date">--</div>
+    </div>
+  </header>
+
+  <div id="app">
+    <div class="status" id="status">contacting open-meteo …</div>
+  </div>
+
+  <footer>
+    <span>data: open-meteo.com forecast + air-quality apis · 33.191, -111.528 · heuristic score, not an NWS product</span>
+    <span id="refresh-stamp"><span class="dot">●</span> waiting for first fetch</span>
+  </footer>
+</div>
+
+<script>
+const LAT = 33.191, LON = -111.528;
+const REFRESH_MS = 10 * 60 * 1000; // re-fetch every 10 minutes
+
+const API = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}`
+  + `&current=temperature_2m,relative_humidity_2m,apparent_temperature,dew_point_2m,weather_code,wind_speed_10m,wind_gusts_10m`
+  + `&hourly=temperature_2m,dew_point_2m,precipitation_probability,weather_code,cape,wind_gusts_10m`
+  + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max`
+  + `&temperature_unit=fahrenheit&wind_speed_unit=mph&forecast_days=7&timezone=America%2FPhoenix`;
+
+const AQI_API = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LAT}&longitude=${LON}`
+  + `&current=us_aqi,pm2_5,pm10,dust&timezone=America%2FPhoenix`;
+
+const ICONS = [
+  [ [0], "☀️", "Clear" ], [ [1], "🌤️", "Mostly clear" ], [ [2], "⛅", "Partly cloudy" ],
+  [ [3], "☁️", "Overcast" ], [ [45,48], "🌫️", "Fog" ],
+  [ [51,53,55,56,57], "🌦️", "Drizzle" ], [ [61,63,65,66,67], "🌧️", "Rain" ],
+  [ [71,73,75,77], "🌨️", "Snow" ], [ [80,81,82], "🌧️", "Showers" ],
+  [ [85,86], "🌨️", "Snow showers" ],
+  [ [95], "⛈️", "Thunderstorm" ], [ [96,99], "⛈️", "Thunderstorm w/ hail" ],
+];
+function wx(code) {
+  for (const [codes, icon, label] of ICONS) if (codes.includes(code)) return { icon, label };
+  return { icon: "❔", label: "Unknown" };
+}
+const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// clock in Phoenix time regardless of viewer's zone (no DST in AZ)
+const nowPHX = () => new Date(new Date().toLocaleString("en-US", { timeZone: "America/Phoenix" }));
+
+/* ============ live clock ============ */
+function tickClock() {
+  const n = nowPHX();
+  let h = n.getHours(); const ampm = h >= 12 ? "PM" : "AM";
+  h = h % 12 || 12;
+  const mm = String(n.getMinutes()).padStart(2, "0");
+  const ss = String(n.getSeconds()).padStart(2, "0");
+  document.getElementById("clock").innerHTML = `${h}:${mm}<span class="sec">:${ss} ${ampm}</span>`;
+  document.getElementById("clock-date").textContent =
+    n.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }) + " · MST";
+}
+setInterval(tickClock, 1000); tickClock();
+
+/* ============ monsoon season tracker ============ */
+function seasonInfo() {
+  const n = nowPHX();
+  const yr = n.getFullYear();
+  const start = new Date(yr, 5, 15), end = new Date(yr, 8, 30);
+  const day = 86400000;
+  if (n >= start && n <= end) {
+    const dayNum = Math.floor((n - start) / day) + 1;
+    const total = Math.floor((end - start) / day) + 1;
+    return { inSeason: true, text: `monsoon season · day ${dayNum} of ${total}` };
+  }
+  const next = n < start ? start : new Date(yr + 1, 5, 15);
+  const wait = Math.ceil((next - n) / day);
+  return { inSeason: false, text: `off-season · ${wait} days until monsoon (jun 15)` };
+}
+
+/* ============ day-phase sky + stars ============ */
+let sunTimes = null; // {rise, set} Date objects in PHX time
+function applyPhase() {
+  if (!sunTimes) return;
+  const n = nowPHX();
+  const pad = 45 * 60000; // 45 min transition bands
+  let phase = "day";
+  if (n < new Date(sunTimes.rise - pad) || n > new Date(+sunTimes.set + pad)) phase = "night";
+  else if (n <= new Date(+sunTimes.rise + pad)) phase = "dawn";
+  else if (n >= new Date(sunTimes.set - pad)) phase = "dusk";
+  document.body.dataset.phase = phase;
+}
+setInterval(applyPhase, 60000);
+
+function drawStars() {
+  const c = document.getElementById("stars");
+  c.width = innerWidth; c.height = innerHeight;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, c.width, c.height);
+  for (let i = 0; i < 140; i++) {
+    const x = Math.random() * c.width, y = Math.random() * c.height * 0.7;
+    const r = Math.random() * 1.3 + 0.2;
+    ctx.fillStyle = `rgba(236,225,205,${0.25 + Math.random() * 0.6})`;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  }
+}
+addEventListener("resize", drawStars); drawStars();
+
+/* ============ sun arc widget ============ */
+function sunArcSVG() {
+  if (!sunTimes) return "";
+  const n = nowPHX();
+  const frac = clamp((n - sunTimes.rise) / (sunTimes.set - sunTimes.rise), 0, 1);
+  const isUp = frac > 0 && frac < 1;
+  const angle = Math.PI * (1 - frac);
+  const cx = 100 + 78 * Math.cos(angle), cy = 92 - 70 * Math.sin(angle);
+  const fmt = d => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase().replace(" ", "");
+  return `
+  <svg viewBox="0 0 200 100" width="230" role="img" aria-label="Sun position">
+    <path d="M 22 92 A 78 78 0 0 1 178 92" fill="none" stroke="rgba(236,225,205,0.18)" stroke-width="2" stroke-dasharray="3 5"/>
+    <line x1="10" y1="92" x2="190" y2="92" stroke="rgba(236,225,205,0.25)" stroke-width="1"/>
+    ${isUp
+      ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="7" fill="var(--amber-hot)"/>
+         <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="12" fill="var(--amber-hot)" opacity="0.25"/>`
+      : `<circle cx="100" cy="80" r="6" fill="var(--bone-dim)" opacity="0.7"/>
+         <circle cx="103" cy="78" r="6" fill="var(--dusk)"/>`}
+  </svg>
+  <div class="sun-times"><span>↑ ${fmt(sunTimes.rise)}</span><span>↓ ${fmt(sunTimes.set)}</span></div>`;
+}
+
+/* ============ monsoon score ============ */
+function monsoonScore(data) {
+  const h = data.hourly;
+  const dp12 = avg(h.dew_point_2m.slice(0, 12));
+  const capeMax = Math.max(...h.cape.slice(0, 24));
+  const ppMax = Math.max(...h.precipitation_probability.slice(0, 48));
+  const gustMax = Math.max(...h.wind_gusts_10m.slice(0, 24));
+  const stormHrs = h.weather_code.slice(0, 48).filter(c => c >= 95).length;
+  const inSeason = seasonInfo().inSeason;
+
+  let s = 0;
+  s += clamp((dp12 - 45) / (62 - 45), 0, 1) * 30;
+  s += clamp(capeMax / 1500, 0, 1) * 25;
+  s += clamp(ppMax / 70, 0, 1) * 20;
+  s += clamp(stormHrs / 6, 0, 1) * 15;
+  s += clamp((gustMax - 20) / 25, 0, 1) * 10;
+  if (!inSeason) s *= 0.55;
+
+  const score = Math.round(clamp(s, 0, 100));
+  const level = score >= 75 ? "Active" : score >= 55 ? "Likely" : score >= 35 ? "Watch" : score >= 18 ? "Building" : "Dormant";
+  return { score, level, dp12, capeMax, ppMax, gustMax, stormHrs, inSeason };
+}
+
+function gaugeSVG(score) {
+  const angle = -180 + (score / 100) * 180;
+  const color = score >= 55 ? "var(--amber-hot)" : score >= 35 ? "var(--amber)" : "var(--sage)";
+  return `
+  <svg viewBox="0 0 200 118" width="200" height="118" role="img" aria-label="Monsoon potential ${score} out of 100">
+    <path d="M 15 105 A 85 85 0 0 1 185 105" fill="none" stroke="rgba(236,225,205,0.15)" stroke-width="12" stroke-linecap="round"/>
+    <path d="M 15 105 A 85 85 0 0 1 185 105" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round"
+      stroke-dasharray="${(score/100)*267} 267"/>
+    <g transform="rotate(${angle} 100 105)"><line x1="100" y1="105" x2="172" y2="105" stroke="var(--bone)" stroke-width="2.5"/></g>
+    <circle cx="100" cy="105" r="5" fill="var(--bone)"/>
+    <text x="100" y="86" text-anchor="middle" fill="var(--bone)" font-size="30" font-weight="800"
+      font-family="'Big Shoulders Display',sans-serif">${score}</text>
+  </svg>`;
+}
+
+function horizonSVG(stormy) {
+  const skyGlow = stormy ? "rgba(217,139,63,0.35)" : "rgba(217,139,63,0.18)";
+  return `
+  <svg class="horizon-svg" viewBox="0 0 1000 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs><linearGradient id="glow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="transparent"/><stop offset="1" stop-color="${skyGlow}"/>
+    </linearGradient></defs>
+    <rect x="0" y="0" width="1000" height="190" fill="url(#glow)"/>
+    ${stormy ? `<path id="boltpath" d="M 700 20 L 682 70 L 698 70 L 672 128" fill="none" stroke="var(--flash)" stroke-width="3" stroke-linejoin="round" opacity="0"/>` : ""}
+    <path d="M0 150 L110 108 L200 142 L320 96 L430 140 L560 112 L680 148 L800 104 L900 138 L1000 118 L1000 190 L0 190 Z"
+      fill="#241a3d" opacity="0.9"/>
+    <path d="M0 168 Q 250 156 500 168 T 1000 164 L1000 190 L0 190 Z" fill="#160f2b"/>
+    <g fill="#0e0a1f">
+      <path d="M120 190 v-64 q0-8 8-8 q8 0 8 8 v64 z M108 190 v-38 q0-6 6-6 q6 0 6 6 v14 h-12 z M148 190 v-30 q0-6-6-6 q-6 0-6 6 v10 h12 z"/>
+      <path d="M840 190 v-76 q0-9 9-9 q9 0 9 9 v76 z M826 190 v-44 q0-7 7-7 q7 0 7 7 v16 h-14 z M872 190 v-34 q0-7-7-7 q-7 0-7 7 v12 h14 z"/>
+      <path d="M520 190 v-46 q0-7 7-7 q7 0 7 7 v46 z"/>
+    </g>
+  </svg>`;
+}
+
+/* ============ 24h temp/dewpoint sparkline ============ */
+function sparklineSVG(hourly, startIdx) {
+  const N = 24, W = 560, H = 130, padT = 14, padB = 22;
+  const temps = hourly.temperature_2m.slice(startIdx, startIdx + N);
+  const dps = hourly.dew_point_2m.slice(startIdx, startIdx + N);
+  const all = temps.concat(dps);
+  const lo = Math.min(...all) - 3, hi = Math.max(...all) + 3;
+  const x = i => (i / (N - 1)) * W;
+  const y = v => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
+  const line = arr => arr.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+  // dewpoint 55°F reference line
+  const dpRefY = (55 >= lo && 55 <= hi) ? y(55) : null;
+  const labels = [0, 6, 12, 18, 23].map(i =>
+    `<text x="${x(i)}" y="${H - 4}" font-size="9" fill="var(--bone-dim)" text-anchor="middle"
+      font-family="'JetBrains Mono',monospace">${fmtHour(hourly.time[startIdx + i])}</text>`).join("");
+  return `
+  <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="24 hour temperature and dewpoint trend">
+    ${dpRefY ? `<line x1="0" y1="${dpRefY}" x2="${W}" y2="${dpRefY}" stroke="rgba(217,139,63,0.35)" stroke-dasharray="4 5" stroke-width="1"/>
+      <text x="${W - 4}" y="${dpRefY - 4}" font-size="9" fill="var(--amber)" text-anchor="end" font-family="'JetBrains Mono',monospace">55° moisture line</text>` : ""}
+    <path d="${line(temps)}" fill="none" stroke="var(--bone)" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="${line(dps)}" fill="none" stroke="var(--amber-hot)" stroke-width="2" stroke-dasharray="1 0" stroke-linejoin="round" opacity="0.9"/>
+    <circle cx="${x(0)}" cy="${y(temps[0])}" r="3.5" fill="var(--bone)"/>
+    <circle cx="${x(0)}" cy="${y(dps[0])}" r="3.5" fill="var(--amber-hot)"/>
+    ${labels}
+  </svg>
+  <div class="legend">
+    <span><span class="sw" style="background:var(--bone)"></span>temperature</span>
+    <span><span class="sw" style="background:var(--amber-hot)"></span>dewpoint</span>
+  </div>`;
+}
+
+/* ============ AQI helpers ============ */
+function aqiCategory(v) {
+  if (v == null) return ["--", "var(--bone-dim)"];
+  if (v <= 50) return ["Good", "var(--sage)"];
+  if (v <= 100) return ["Moderate", "var(--amber)"];
+  if (v <= 150) return ["Unhealthy (sens.)", "var(--amber-hot)"];
+  if (v <= 200) return ["Unhealthy", "var(--danger)"];
+  return ["Very unhealthy", "var(--danger)"];
+}
+
+function fmtHour(iso) {
+  const dt = new Date(iso);
+  const hr = dt.getHours();
+  return hr === 0 ? "12am" : hr === 12 ? "12pm" : hr > 12 ? (hr - 12) + "pm" : hr + "am";
+}
+function dayName(iso, i) {
+  if (i === 0) return "Today";
+  return new Date(iso + "T12:00").toLocaleDateString("en-US", { weekday: "short" });
+}
+
+function verdictText(ms) {
+  const bits = [];
+  if (ms.dp12 >= 55) bits.push(`dewpoints are running <strong>${ms.dp12.toFixed(0)}°F</strong> — real monsoon moisture`);
+  else bits.push(`dewpoints near ${ms.dp12.toFixed(0)}°F — still on the dry side`);
+  if (ms.capeMax >= 1000) bits.push(`CAPE peaks at <strong>${Math.round(ms.capeMax)} J/kg</strong>, plenty of fuel for afternoon convection`);
+  else if (ms.capeMax >= 400) bits.push(`modest instability (CAPE ~${Math.round(ms.capeMax)} J/kg)`);
+  if (ms.stormHrs > 0) bits.push(`the model paints <strong>${ms.stormHrs} thunderstorm hour${ms.stormHrs > 1 ? "s" : ""}</strong> in the next two days`);
+  if (ms.gustMax >= 35) bits.push(`gusts to <strong>${Math.round(ms.gustMax)} mph</strong> — watch for blowing dust / haboob outflow`);
+  if (!ms.inSeason) bits.push(`we're outside the official Jun 15–Sep 30 window, so the score is damped`);
+  return bits.join("; ") + ".";
+}
+
+/* ============ fetch + render ============ */
+let lastFetch = null;
+async function load(isRefresh) {
+  const app = document.getElementById("app");
+  try {
+    const [wxRes, aqRes] = await Promise.all([
+      fetch(API),
+      fetch(AQI_API).catch(() => null),
+    ]);
+    if (!wxRes.ok) throw new Error("HTTP " + wxRes.status);
+    const data = await wxRes.json();
+    const aq = aqRes && aqRes.ok ? await aqRes.json() : null;
+    lastFetch = new Date();
+    render(data, aq);
+  } catch (err) {
+    if (!isRefresh) {
+      app.innerHTML = `<div class="status">couldn't reach the weather api (${err.message}).<br>
+        if you're viewing this inside a sandboxed preview, save the file and open it directly in a browser.<br>
+        <button onclick="load()">retry</button></div>`;
+    }
+  }
+}
+
+function heatChips(c, uvMax) {
+  const chips = [];
+  const t = c.temperature_2m;
+  if (t >= 110) chips.push(`<span class="chip danger">🔥 extreme heat — limit outdoor time</span>`);
+  else if (t >= 105) chips.push(`<span class="chip danger">🔥 excessive heat</span>`);
+  else if (t >= 100) chips.push(`<span class="chip warn">☀️ heat caution</span>`);
+  if (uvMax >= 8) chips.push(`<span class="chip warn">🧴 UV ${uvMax.toFixed(0)} — very high</span>`);
+  else if (uvMax >= 6) chips.push(`<span class="chip">UV ${uvMax.toFixed(0)} high</span>`);
+  if (c.wind_gusts_10m >= 35) chips.push(`<span class="chip warn">🌪️ gusty — blowing dust possible</span>`);
+  return chips.join("");
+}
+
+function render(data, aq) {
+  const c = data.current;
+  const ms = monsoonScore(data);
+  const cwx = wx(c.weather_code);
+  const stormy = ms.score >= 55;
+  const season = seasonInfo();
+
+  document.getElementById("season-line").textContent = season.text;
+
+  // sun times drive the dynamic sky
+  sunTimes = { rise: new Date(data.daily.sunrise[0]), set: new Date(data.daily.sunset[0]) };
+  applyPhase();
+
+  const startIdx = Math.max(data.hourly.time.findIndex(t => new Date(t) >= new Date(c.time)), 0);
+
+  const hours = [];
+  for (let i = startIdx; i < startIdx + 24; i++) {
+    const code = data.hourly.weather_code[i];
+    const dp = data.hourly.dew_point_2m[i];
+    hours.push(`<div class="hour ${code >= 95 ? "stormy" : ""}">
+      <div class="t">${fmtHour(data.hourly.time[i])}</div>
+      <div class="temp">${Math.round(data.hourly.temperature_2m[i])}°</div>
+      <div class="dp ${dp >= 55 ? "wet" : ""}">dp ${Math.round(dp)}°</div>
+      <div class="ic">${wx(code).icon}</div>
+    </div>`);
+  }
+
+  const days = data.daily.time.map((t, i) => `
+    <div class="day">
+      <div class="nm">${dayName(t, i)}</div>
+      <div class="ic">${wx(data.daily.weather_code[i]).icon}</div>
+      <div class="hi">${Math.round(data.daily.temperature_2m_max[i])}°</div>
+      <div class="lo">${Math.round(data.daily.temperature_2m_min[i])}°</div>
+      <div class="pp">${data.daily.precipitation_probability_max[i]}% 💧</div>
+    </div>`).join("");
+
+  const aqc = aq ? aq.current : null;
+  const [aqiCat, aqiColor] = aqiCategory(aqc ? aqc.us_aqi : null);
+  const aqiCard = `
+    <div class="card">
+      <h3><span class="tick">//</span> Air &amp; dust</h3>
+      ${aqc ? `
+      <div class="aqi-grid">
+        <div><div class="aqi-big" style="color:${aqiColor}">${Math.round(aqc.us_aqi)}</div><div class="aqi-k">US AQI</div><div class="aqi-cat" style="color:${aqiColor}">${aqiCat}</div></div>
+        <div><div class="aqi-big">${aqc.pm2_5.toFixed(0)}</div><div class="aqi-k">PM2.5 µg/m³</div></div>
+        <div><div class="aqi-big" style="color:${aqc.dust >= 50 ? "var(--amber-hot)" : "var(--bone)"}">${aqc.dust.toFixed(0)}</div><div class="aqi-k">Dust µg/m³</div>${aqc.dust >= 50 ? `<div class="aqi-cat" style="color:var(--amber-hot)">haboob-ish</div>` : ""}</div>
+      </div>` : `<div style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;color:var(--bone-dim)">air quality api unavailable</div>`}
+      <div style="margin-top:18px">${sunArcSVG()}</div>
+    </div>`;
+
+  document.getElementById("app").innerHTML = `
+    <section class="hero">
+      <div class="hero-grid">
+        <div>
+          <div class="now-temp">${Math.round(c.temperature_2m)}<sup>°F</sup></div>
+          <div class="now-cond">${cwx.icon} ${cwx.label} · feels like ${Math.round(c.apparent_temperature)}°</div>
+          <div class="now-meta">humidity ${c.relative_humidity_2m}% · dewpoint ${Math.round(c.dew_point_2m)}°F · wind ${Math.round(c.wind_speed_10m)} mph (g ${Math.round(c.wind_gusts_10m)})</div>
+          <div class="chips">${heatChips(c, data.daily.uv_index_max[0])}</div>
+        </div>
+      </div>
+      ${horizonSVG(stormy)}
+    </section>
+
+    <section class="meter-panel" aria-label="Monsoon potential">
+      <div class="gauge-wrap">
+        ${gaugeSVG(ms.score)}
+        <div class="gauge-label" style="color:${stormy ? "var(--amber-hot)" : "var(--bone)"}">${ms.level}</div>
+        <div class="gauge-score">monsoon potential / 100</div>
+        <div class="season-tag">${season.text}</div>
+      </div>
+      <div class="factors">
+        <div class="factor ${ms.dp12 >= 55 ? "hot" : ""}"><div class="k">Dewpoint 12h</div><div class="v">${ms.dp12.toFixed(0)}°F</div><div class="note">≥55°F = monsoon moisture</div></div>
+        <div class="factor ${ms.capeMax >= 1000 ? "hot" : ""}"><div class="k">CAPE max 24h</div><div class="v">${Math.round(ms.capeMax)}</div><div class="note">J/kg · storm fuel</div></div>
+        <div class="factor ${ms.ppMax >= 40 ? "hot" : ""}"><div class="k">Precip prob 48h</div><div class="v">${ms.ppMax}%</div><div class="note">model max</div></div>
+        <div class="factor ${ms.gustMax >= 35 ? "hot" : ""}"><div class="k">Gusts 24h</div><div class="v">${Math.round(ms.gustMax)}</div><div class="note">mph · dust potential</div></div>
+        <div class="verdict">${verdictText(ms)}</div>
+      </div>
+    </section>
+
+    <div class="two-col">
+      <div class="card">
+        <h3><span class="tick">//</span> 24h temp &amp; dewpoint</h3>
+        ${sparklineSVG(data.hourly, startIdx)}
+      </div>
+      ${aqiCard}
+    </div>
+
+    <h2><span class="tick">//</span> Next 24 hours</h2>
+    <div class="hourly">${hours.join("")}</div>
+
+    <h2><span class="tick">//</span> 7-day outlook</h2>
+    <div class="days">${days}</div>
+  `;
+
+  if (stormy) startLightning();
+  updateRefreshStamp();
+}
+
+/* ============ refresh loop + "updated Xm ago" ============ */
+function updateRefreshStamp() {
+  const el = document.getElementById("refresh-stamp");
+  if (!lastFetch) return;
+  const mins = Math.floor((Date.now() - lastFetch) / 60000);
+  el.innerHTML = `<span class="dot">●</span> data updated ${mins === 0 ? "just now" : mins + "m ago"} · auto-refresh 10m`;
+}
+setInterval(updateRefreshStamp, 30000);
+setInterval(() => load(true), REFRESH_MS);
+// also re-render clock-adjacent widgets (sun arc drifts) every 5 min via full refresh at 10m — good enough
+
+let boltTimer = null;
+function startLightning() {
+  if (boltTimer || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const layer = document.getElementById("flash");
+  const strike = () => {
+    layer.classList.remove("flash");
+    void layer.offsetWidth;
+    layer.classList.add("flash");
+    const bolt = document.getElementById("boltpath");
+    if (bolt) { bolt.style.opacity = 1; setTimeout(() => bolt.style.opacity = 0, 350); }
+    boltTimer = setTimeout(strike, 6000 + Math.random() * 14000);
+  };
+  boltTimer = setTimeout(strike, 3000);
+}
+
+load();
+</script>
+</body>
+</html>
